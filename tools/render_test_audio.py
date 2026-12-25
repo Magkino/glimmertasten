@@ -29,12 +29,13 @@ def decode(data: str) -> np.ndarray:
 def render(samples: list[dict], notes: list[dict], target: Path) -> None:
     """Mix the notes as the app plays them: nearest sample, velocity layer, resampled to the pitch."""
     decoded: dict[tuple[int, int], np.ndarray] = {}
+    tops = sorted({s["top"] for s in samples})
     total = int((max(n["start"] + n.get("rings", n["duration"]) for n in notes) + 2) * RATE)
     out = np.zeros(total, dtype=np.float32)
     for note in notes:
-        layer = 0 if note["velocity"] < 0.4 else 1 if note["velocity"] < 0.75 else 2
-        sample = min((s for s in samples if s["layer"] == layer), key=lambda s: abs(s["midi"] - note["midi"]))
-        key = (sample["midi"], layer)
+        top = next((t for t in tops if round(note["velocity"] * 127) <= t), tops[-1])
+        sample = min((s for s in samples if s["top"] == top), key=lambda s: abs(s["midi"] - note["midi"]))
+        key = (sample["midi"], top)
         if key not in decoded:
             decoded[key] = decode(sample["data"])
         source = decoded[key]
@@ -45,7 +46,7 @@ def render(samples: list[dict], notes: list[dict], target: Path) -> None:
         fade = min(RELEASE, length)
         tone[-fade:] *= np.linspace(1, 0, fade)
         start = int((note["start"] + LEAD_IN_SECONDS) * RATE)
-        out[start : start + length] += (tone * note["velocity"]).astype(np.float32)[: total - start]
+        out[start : start + length] += (tone * note["velocity"] * sample["gain"]).astype(np.float32)[: total - start]
     out *= 0.8 / np.abs(out).max()
     subprocess.run(
         ["ffmpeg", "-v", "error", "-y", "-f", "f32le", "-ar", str(RATE), "-ac", "1", "-i", "pipe:0"]
@@ -86,7 +87,7 @@ def pedalled(notes: list[dict], bar_seconds: float) -> list[dict]:
 
 def main(samples_file: Path, songs_file: Path, output: Path) -> None:
     text = samples_file.read_text(encoding="ascii")
-    samples = json.loads(text[text.index("[") : text.rindex("]") + 1])
+    samples = json.loads(text[text.index("[{") : text.rindex("]") + 1])
     warmup, waltz = json.loads(songs_file.read_text(encoding="utf-8"))
     output.mkdir(parents=True, exist_ok=True)
     render(samples, warmup["notes"], output / "warmup")

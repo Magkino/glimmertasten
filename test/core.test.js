@@ -1,11 +1,15 @@
 'use strict';
 const test = require('node:test');
 const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
 const { parseMidiFile } = require('../js/midi-file.js');
 const { createSession, barIndexAt, countInBeats, nextSpeed, LEAD_IN } = require('../js/practice.js');
 const { SONGS } = require('../js/songs.js');
 const { decodeMidiMessage, offsetOfCode, labelFor } = require('../js/input.js');
 const { SAMPLE_RATE, enframe, deframe, decodeNotes, toPiece } = require('../js/transcribe-core.js');
+const { toLayers, pickRecording } = require('../js/synth.js');
+const { INSTRUMENTS } = require('../js/instruments.js');
 const { runNetwork } = require('../js/transcribe.js');
 
 const chunk = (id, bytes) => [...Buffer.from(id), 0, 0, 0, bytes.length, ...bytes];
@@ -286,4 +290,62 @@ test('segments keep their order although the threads finish out of order', async
 
 test('a failing thread fails the recognition', async () => {
   await assert.rejects(runNetwork([fakeWorker(1, 'kaputt')], 'model', ['a'], () => {}), /kaputt/);
+});
+
+// A bass note on the first beat of each bar, lighter chords on the others, played at `times`.
+function accompaniment(beatsPerBar, times, pickup = 0) {
+  return times.flatMap((onset, i) => {
+    const onDownbeat = i >= pickup && (i - pickup) % beatsPerBar === 0;
+    const midis = i < pickup ? [72] : onDownbeat ? [36, 72] : [55, 59];
+    return midis.map((midi) => ({ midi, onset, offset: onset + 0.3, velocity: 0.6 }));
+  });
+}
+const steady = (beat, count) => Array.from({ length: count }, (_, i) => 1 + i * beat);
+const downbeats = (beats) => beats.filter((b) => b.beat === 0).map((b) => b.time);
+// Every expected downbeat, counted from the first note, has a bar line close to it.
+function assertBarLines(beats, expected) {
+  const lines = downbeats(beats);
+  const missed = expected.filter((time) => !lines.some((line) => Math.abs(line - time) < 0.04));
+  assert.deepEqual(missed.map((t) => +t.toFixed(2)), []);
+}
+const everyNth = (times, n) => times.filter((_, i) => i % n === 0).map((t) => t - times[0]);
+
+test('bar lines do not drift away from the notes over a long piece', () => {
+  const times = steady(60 / 113, 240); // the beat is not a whole number of analysis frames
+  assertBarLines(toPiece(accompaniment(4, times)).beats, everyNth(times, 4));
+});
+
+test('a waltz gets three beats to the bar', () => {
+  const times = steady(0.6, 72);
+  const { beats } = toPiece(accompaniment(3, times));
+  assert.equal(Math.max(...beats.map((b) => b.beat)), 2);
+  assertBarLines(beats, everyNth(times, 3));
+});
+
+test('a pickup stands before the first full bar', () => {
+  const { notes, beats } = toPiece(accompaniment(4, steady(0.5, 33), 1));
+  assert.equal(beats[0].time, 0);
+  assert.ok(Math.abs(notes[0].start - 1.5) < 0.02, `first note at ${notes[0].start}`);
+  assertBarLines(beats, [2, 4, 6]);
+});
+
+test('bar lines follow a player who slows down', () => {
+  const times = [1];
+  for (let i = 1; i < 96; i++) times.push(times[i - 1] + 0.5 + (0.1 * i) / 96); // 120 down to 100 bpm
+  assertBarLines(toPiece(accompaniment(4, times)).beats, everyNth(times, 4));
+});
+
+test('a key plays the nearest pitch recorded for how hard it was struck', () => {
+  const recording = (midi, top) => ({ midi, top });
+  const layers = toLayers([recording(60, 127), recording(63, 60), recording(60, 60), recording(66, 127)]);
+  const picked = (midi, velocity) => pickRecording(layers, midi, velocity);
+  assert.deepEqual(picked(62, 60 / 127), recording(63, 60));
+  assert.deepEqual(picked(62, 61 / 127), recording(60, 127));
+  assert.deepEqual(picked(108, 1), recording(66, 127));
+});
+
+test('every instrument on offer is one the sample tool builds', () => {
+  const tool = fs.readFileSync(path.join(__dirname, '..', 'tools', 'make_samples.py'), 'utf8');
+  const built = [...tool.matchAll(/Instrument\(\s*"(\w+)"/g)].map((match) => match[1]);
+  assert.deepEqual(built.toSorted(), INSTRUMENTS.map((instrument) => instrument.id).toSorted());
 });

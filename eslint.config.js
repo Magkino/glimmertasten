@@ -10,7 +10,7 @@ module.exports = [
       sourceType: 'script',
       globals: globals(
         'window document navigator performance console module requestAnimationFrame AudioContext Option atob ResizeObserver OfflineAudioContext Worker AbortController location self importScripts ' +
-          'fetch URL ort MidiFile Songs Practice Input Synth Renderer TranscribeCore Transcriber',
+          'fetch URL ort localStorage Instruments MidiFile Songs Practice Input Synth Renderer TranscribeCore Transcriber',
       ),
     },
   },

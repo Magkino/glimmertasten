@@ -21,6 +21,35 @@
     return impulse;
   }
 
+  // Recordings grouped by how hard the key was struck for them, softest first.
+  function toLayers(samples) {
+    const byTop = new Map();
+    for (const sample of samples) {
+      if (!byTop.has(sample.top)) byTop.set(sample.top, []);
+      byTop.get(sample.top).push(sample);
+    }
+    return [...byTop].sort(([a], [b]) => a - b).map(([top, recordings]) => ({ top, recordings }));
+  }
+
+  // The nearest pitch among the recordings for this velocity.
+  function pickRecording(layers, midi, velocity) {
+    const layer = layers.find(({ top }) => Math.round(velocity * 127) <= top) ?? layers[layers.length - 1];
+    const distance = (recording) => Math.abs(recording.midi - midi);
+    return layer.recordings.reduce((best, next) => (distance(next) < distance(best) ? next : best));
+  }
+
+  // A plain loop: Uint8Array.from with a mapping function is twenty times slower and froze the page.
+  function bytesOf(base64) {
+    const text = atob(base64);
+    const bytes = new Uint8Array(text.length);
+    for (let i = 0; i < text.length; i++) bytes[i] = text.charCodeAt(i);
+    return bytes.buffer;
+  }
+
+  // The recordings are levelled to one another when they are built, so loudness follows the touch in the
+  // same way on every instrument.
+  const touchGain = (velocity) => 0.9 * (velocity / 0.7) ** 1.2;
+
   function createSynth() {
     const context = new AudioContext({ latencyHint: 'interactive' });
     const limiter = context.createDynamicsCompressor();
@@ -33,36 +62,36 @@
     reverbLevel.gain.value = 0.16;
     reverb.connect(reverbLevel).connect(limiter);
 
-    const recordings = new Map(); // midi -> [soft, medium, loud]
+    let layers = []; // empty until an instrument has been loaded
+    let highestDamped = HIGHEST_DAMPED_KEY;
+    let latestLoad = 0;
     const voices = new Map(); // key -> stop function
     const sustained = new Set();
     let pedalDown = false;
 
-    async function loadSamples(samples) {
+    // Switches to another set of recordings. Resolves to false if a later call has overtaken this one.
+    async function loadSamples(samples, { electric = false } = {}) {
+      const load = ++latestLoad;
       const decoded = await Promise.all(
-        samples.map(async (sample) => {
-          const bytes = Uint8Array.from(atob(sample.data), (c) => c.charCodeAt(0));
-          return { ...sample, buffer: await context.decodeAudioData(bytes.buffer) };
+        samples.map(async ({ data, ...sample }) => {
+          return { ...sample, buffer: await context.decodeAudioData(bytesOf(data)) };
         }),
       );
-      for (const { midi, layer, buffer } of decoded) {
-        if (!recordings.has(midi)) recordings.set(midi, []);
-        recordings.get(midi)[layer] = buffer;
-      }
+      if (load !== latestLoad) return false;
+      layers = toLayers(decoded);
+      // Electric pianos damp every key.
+      highestDamped = electric ? Infinity : HIGHEST_DAMPED_KEY;
+      return true;
     }
 
     // Returns a gain node that fades out on release, fed by the closest recording.
     function playRecording(midi, velocity, at) {
-      let closest = null;
-      for (const recorded of recordings.keys()) {
-        if (closest === null || Math.abs(recorded - midi) < Math.abs(closest - midi)) closest = recorded;
-      }
-      const layer = velocity < 0.45 ? 0 : velocity < 0.75 ? 1 : 2;
+      const recording = pickRecording(layers, midi, velocity);
       const source = context.createBufferSource();
-      source.buffer = recordings.get(closest)[layer];
-      source.playbackRate.value = 2 ** ((midi - closest) / 12);
+      source.buffer = recording.buffer;
+      source.playbackRate.value = 2 ** ((midi - recording.midi + recording.tune / 100) / 12);
       const envelope = context.createGain();
-      envelope.gain.value = 0.5 + 0.6 * velocity;
+      envelope.gain.value = touchGain(velocity) * recording.gain;
       source.connect(envelope);
       source.start(at);
       return { envelope, sources: [source] };
@@ -99,13 +128,13 @@
     function start(key, midi, velocity) {
       stop(key);
       const at = context.currentTime;
-      const { envelope, sources } = recordings.size
+      const { envelope, sources } = layers.length
         ? playRecording(midi, velocity, at)
         : playSynthetic(midi, velocity, at);
       envelope.connect(limiter);
       envelope.connect(reverb);
       voices.set(key, () => {
-        if (midi > HIGHEST_DAMPED_KEY) return;
+        if (midi > highestDamped) return;
         const end = context.currentTime;
         envelope.gain.cancelScheduledValues(end);
         envelope.gain.setTargetAtTime(0.0001, end, 0.09);
@@ -147,5 +176,7 @@
     };
   }
 
-  root.Synth = { createSynth };
+  const api = { createSynth, toLayers, pickRecording };
+  if (typeof module !== 'undefined') module.exports = api;
+  else root.Synth = api;
 })(this);

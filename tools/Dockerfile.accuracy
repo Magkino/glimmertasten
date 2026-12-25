@@ -16,5 +16,5 @@ COPY samples samples
 COPY model model
 COPY --from=songs /songs.json /songs.json
 COPY tools/render_test_audio.py /render.py
-RUN python /render.py samples/piano-samples.js /songs.json testaudio
+RUN python /render.py samples/salamander.js /songs.json testaudio
 CMD ["python", "-m", "http.server", "8000"]

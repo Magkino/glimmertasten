@@ -7,7 +7,7 @@ RUN npm ci --no-fund --no-audit
 COPY eslint.config.js ./
 COPY js js
 COPY test test
-COPY tools/check_port.js tools/
+COPY tools/check_port.js tools/make_samples.py tools/
 RUN npm run lint && npm test
 
 FROM python:3.13-alpine

@@ -4,7 +4,7 @@
 
 **A piano trainer that runs entirely in your browser.**
 
-Falling notes, a sampled grand piano and real rhythm training, with a MIDI keyboard or just your computer keyboard.
+Falling notes, sampled pianos and real rhythm training, with a MIDI keyboard or just your computer keyboard.
 
 [**Play it now →**](https://magkino.github.io/glimmertasten/)
 
@@ -24,7 +24,8 @@ The interface is in German.
   weakest bars and a tempo trainer that speeds up after clean runs.
 - **Practice tools:** left, right or both hands, 25–125 % tempo, and bar-accurate A/B loops.
 - **Your own pieces:** drop a `.mid` file or a piano recording (`.mp3` and other audio) onto the window.
-- **Real piano sound:** three velocity layers, sustain pedal and a light room reverb.
+- **Eight sampled pianos:** grands (Yamaha C5 and C3, Steinway), a Kawai upright, honky-tonk, Rhodes, Wurlitzer and
+  CP80, with up to six touch layers, sustain pedal and a light room reverb.
 - **Private:** no accounts, no tracking. Files you load never leave your computer.
 
 ## Playing
@@ -56,7 +57,9 @@ about 450 MB of memory.
   not been measured.
 - **Key lengths are estimated.** A recording tells how long a string rings, not how long the key was down, so a
   note counts as held until the same hand plays again.
-- **Bars and hands are estimated:** a steady 4/4 grid, split at middle C.
+- **Bars and hands are estimated.** The beat follows the notes, a bar has three or four beats, and its first beat
+  is where the bass reaches lowest. Pieces without such a bass, or in other metres, can get their bar lines wrong.
+  Hands are split at middle C.
 - It does not work from a copy opened from disk, because browsers block the worker there.
 
 ## Running locally
@@ -72,7 +75,7 @@ docker rm piano-model
 ```
 
 The piano samples are generated, not committed. Without them the app falls back to a simple synthesizer.
-To create them (needs Python 3.12+ and ffmpeg, downloads about 131 MB):
+To create them (needs Python 3.12+ and ffmpeg, downloads about 450 MB):
 
 ```bash
 python3 tools/make_samples.py   # or see tools/Dockerfile.samples to do it in Docker
@@ -99,6 +102,7 @@ docker build -f tools/Dockerfile.test -t glimmertasten-test .
 | `js/input.js`     | MIDI and computer keyboard                           |
 | `js/transcribe*`  | Notes from a recording                               |
 | `js/synth.js`     | Sample playback, reverb, metronome                   |
+| `js/instruments.js` | The pianos on offer                                |
 | `js/render.js`    | Canvas: notes, keyboard and effects                  |
 | `js/songs.js`     | Built-in practice pieces                             |
 | `js/app.js`       | Connects the controls to everything above            |
@@ -109,5 +113,5 @@ See [CONTRIBUTING.md](CONTRIBUTING.md), [CHANGELOG.md](CHANGELOG.md) and [CREDIT
 
 ## License
 
-Code and practice pieces: [MIT](LICENSE). Piano samples: [CC BY 3.0](CREDITS.md). Transcription model:
+Code and practice pieces: [MIT](LICENSE). Piano samples: [public domain, CC0 and CC BY](CREDITS.md). Transcription model:
 [CC BY 4.0](CREDITS.md).

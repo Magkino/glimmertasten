@@ -12,6 +12,7 @@
   };
   const POPUP_SECONDS = 0.8;
   const CLICK_AHEAD_SECONDS = 0.1;
+  const INSTRUMENT_KEY = 'glimmertasten.instrument';
   const $ = (id) => document.getElementById(id);
 
   const songs = [...Songs.SONGS];
@@ -19,6 +20,8 @@
   const synth = Synth.createSynth();
   const held = new Set(); // keys the player is holding down
   const wrongHeld = new Set();
+  let wantedInstrument; // the latest choice, perhaps still loading
+  let soundingInstrument;
   let midiConnected = false;
   let playing = false;
   let session;
@@ -392,20 +395,81 @@
     }
   }
 
-  async function loadPiano() {
-    const unavailable = 'Einfacher Synthesizer-Klang: Klavier-Samples fehlen (siehe tools/Dockerfile.samples).';
-    if (!window.PIANO_SAMPLES) {
-      $('sound-status').textContent = unavailable;
-      return;
-    }
-    $('sound-status').textContent = 'Flügel wird geladen …';
+  // The recordings are big, so a set is only fetched when it is chosen. A script tag works from disk too.
+  function fetchRecordings(id) {
+    return new Promise((resolve, reject) => {
+      const script = document.createElement('script');
+      script.src = `samples/${id}.js`;
+      script.addEventListener('load', () => {
+        script.remove();
+        const recordings = window.PIANO_SETS?.[id];
+        // Once decoded, the text the audio came in is only dead weight.
+        delete window.PIANO_SETS?.[id];
+        if (recordings) resolve(recordings);
+        else reject(new Error(`samples/${id}.js enthält keine Samples.`));
+      });
+      script.addEventListener('error', () => {
+        script.remove();
+        reject(new Error(`samples/${id}.js lässt sich nicht laden.`));
+      });
+      document.head.append(script);
+    });
+  }
+
+  // Storage is closed in some private windows; the choice is then simply not remembered.
+  function rememberedInstrument() {
     try {
-      await synth.loadSamples(window.PIANO_SAMPLES);
-      $('sound-status').textContent = 'Klang: Salamander Grand Piano, Alexander Holm (CC BY 3.0)';
+      return localStorage.getItem(INSTRUMENT_KEY);
     } catch (error) {
-      console.error('Samples nicht lesbar:', error);
-      $('sound-status').textContent = 'Einfacher Synthesizer-Klang: Die Samples konnten nicht gelesen werden.';
+      console.warn('Klangwahl nicht lesbar:', error);
+      return null;
     }
+  }
+
+  function rememberInstrument(id) {
+    try {
+      localStorage.setItem(INSTRUMENT_KEY, id);
+    } catch (error) {
+      console.warn('Klangwahl nicht speicherbar:', error);
+    }
+  }
+
+  async function chooseInstrument(instrument) {
+    wantedInstrument = instrument;
+    $('instrument').value = instrument.id;
+    $('sound-status').textContent = `${instrument.name} wird geladen …`;
+    try {
+      const recordings = await fetchRecordings(instrument.id);
+      // Another choice may have been made while this one was on its way.
+      if (wantedInstrument !== instrument || !(await synth.loadSamples(recordings, instrument))) return;
+      soundingInstrument = instrument;
+      rememberInstrument(instrument.id);
+      $('sound-status').textContent = `Klang: ${instrument.credit}`;
+    } catch (error) {
+      if (wantedInstrument !== instrument) return;
+      console.error('Samples nicht lesbar:', error);
+      if (soundingInstrument) {
+        $('instrument').value = soundingInstrument.id;
+        const failed = `${instrument.name} konnte nicht geladen werden.`;
+        $('sound-status').textContent = `${failed} Klang: ${soundingInstrument.credit}`;
+      } else {
+        $('sound-status').textContent =
+          'Einfacher Synthesizer-Klang: Klavier-Samples fehlen (siehe tools/Dockerfile.samples).';
+      }
+    }
+  }
+
+  function setUpInstruments() {
+    for (const [label, electric] of [['Akustisch', false], ['Elektrisch', true]]) {
+      const group = document.createElement('optgroup');
+      group.label = label;
+      const members = Instruments.INSTRUMENTS.filter((instrument) => Boolean(instrument.electric) === electric);
+      group.append(...members.map((instrument) => new Option(instrument.name, instrument.id)));
+      $('instrument').append(group);
+    }
+    const byId = (id) => Instruments.INSTRUMENTS.find((instrument) => instrument.id === id);
+    $('instrument').addEventListener('change', (event) => chooseInstrument(byId(event.target.value)));
+    chooseInstrument(byId(rememberedInstrument()) ?? Instruments.INSTRUMENTS[0]);
   }
 
   songs.forEach((entry, index) => $('song').add(new Option(entry.title, String(index))));
@@ -461,6 +525,6 @@
   document.addEventListener('click', (event) => event.target.closest('button, input')?.blur());
 
   selectSong(0);
-  loadPiano();
+  setUpInstruments();
   requestAnimationFrame(frame);
 })();

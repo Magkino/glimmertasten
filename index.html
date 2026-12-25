@@ -52,6 +52,11 @@
       </div>
     </fieldset>
 
+    <div class="field">
+      <label class="legend" for="instrument">Klang</label>
+      <select id="instrument"></select>
+    </div>
+
     <div class="field tempo">
       <label class="legend" for="speed">Tempo <output id="speed-value">100%</output></label>
       <input type="range" id="speed" min="0.25" max="1.25" step="0.05" value="1">
@@ -107,7 +112,7 @@
     <div id="drop-hint" hidden>MIDI- oder Audiodatei hier ablegen</div>
   </main>
 
-  <script src="samples/piano-samples.js"></script>
+  <script src="js/instruments.js"></script>
   <script src="js/midi-file.js"></script>
   <script src="js/transcribe-core.js"></script>
   <script src="js/transcribe.js"></script>

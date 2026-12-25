@@ -15,7 +15,13 @@
   const OFFSET_THRESHOLD = 0.3;
   const FRAME_THRESHOLD = 0.1;
   const MAX_NOTE_FRAMES = 600;
-  const BEATS_PER_BAR = 4;
+  const HIGHEST_KEY = LOWEST_KEY + KEYS - 1;
+  const MOST_BEATS_PER_BAR = 4;
+  const THREE_TIME_MARGIN = 1.2;
+  // How much a beat tracker resists changing its tempo from one beat to the next.
+  const TEMPO_STIFFNESS = 100;
+  // A note this close to a beat is played on it.
+  const ON_THE_BEAT = 0.07;
   // Notes starting this close together are one chord.
   const CHORD_SPREAD = 0.05;
   // Anything shorter draws as a flat line that reads like a glitch, not a key to press.
@@ -121,16 +127,22 @@
     return notes.sort((a, b) => a.onset - b.onset || a.midi - b.midi);
   }
 
-  // Seconds per beat, from how regularly the notes start. Tempos around 100 bpm are preferred,
-  // because a pulse and its half or double explain the onsets almost equally well.
-  function beatSeconds(onsets) {
-    const envelope = new Float32Array(Math.ceil(onsets[onsets.length - 1] * FRAMES_PER_SECOND) + 3);
-    for (const onset of onsets) {
-      const frame = Math.round(onset * FRAMES_PER_SECOND);
+  // How strongly something starts in every analysis frame. Bass notes carry the pulse more than the
+  // figures above them, so they weigh double.
+  function onsetStrength(notes) {
+    const envelope = new Float32Array(Math.ceil(notes[notes.length - 1].start * FRAMES_PER_SECOND) + 3);
+    for (const { start, midi } of notes) {
+      const frame = Math.round(start * FRAMES_PER_SECOND);
       for (let spread = -2; spread <= 2; spread++) {
-        if (frame + spread >= 0) envelope[frame + spread] += 3 - Math.abs(spread);
+        if (frame + spread >= 0) envelope[frame + spread] += (3 - Math.abs(spread)) * (midi < MIDDLE_C ? 2 : 1);
       }
     }
+    return envelope;
+  }
+
+  // Frames per beat, from how regularly the notes start. Tempos around 100 bpm are preferred,
+  // because a pulse and its half or double explain the onsets almost equally well.
+  function beatPeriod(envelope) {
     const score = (lag) => {
       let sum = 0;
       for (let i = lag; i < envelope.length; i++) sum += envelope[i] * envelope[i - lag];
@@ -146,7 +158,81 @@
         bestScore = value;
       }
     }
-    return best / FRAMES_PER_SECOND;
+    return best;
+  }
+
+  // The frames of one beat after another, about `period` apart and on note starts where there are
+  // any, so the beat follows the player instead of drifting away from them.
+  // (D. Ellis, "Beat Tracking by Dynamic Programming", 2007)
+  function trackBeats(envelope, period) {
+    const mean = envelope.reduce((sum, value) => sum + value, 0) / envelope.length;
+    const deviation = Math.sqrt(envelope.reduce((sum, value) => sum + (value - mean) ** 2, 0) / envelope.length);
+    const score = new Float64Array(envelope.length);
+    const previous = new Int32Array(envelope.length).fill(-1);
+    for (let i = 0; i < envelope.length; i++) {
+      let best = 0;
+      for (let j = Math.max(0, i - 2 * period); j <= i - Math.round(period / 2); j++) {
+        const value = score[j] - TEMPO_STIFFNESS * Math.log((i - j) / period) ** 2;
+        if (value > best) {
+          best = value;
+          previous[i] = j;
+        }
+      }
+      score[i] = envelope[i] / deviation + best;
+    }
+    let last = envelope.length - 1;
+    for (let i = Math.max(0, envelope.length - period); i < envelope.length; i++) {
+      if (score[i] > score[last]) last = i;
+    }
+    const beats = [];
+    for (let i = last; i >= 0; i = previous[i]) beats.push(i);
+    return beats.reverse();
+  }
+
+  // Three or four beats to the bar, and which of the first beats is the "one": the choice whose
+  // downbeats stand out most. Four is the more common, so three has to be clearly better.
+  function findMeter(accents) {
+    const mean = (values) => values.reduce((sum, value) => sum + value, 0) / values.length;
+    const overall = mean(accents);
+    const strongest = (beatsPerBar) => {
+      let found = { beatsPerBar, phase: 0, contrast: 0 };
+      for (let phase = 0; phase < beatsPerBar; phase++) {
+        const contrast = mean(accents.filter((_, i) => i % beatsPerBar === phase)) - overall;
+        if (contrast > found.contrast) found = { beatsPerBar, phase, contrast };
+      }
+      return found;
+    };
+    const three = strongest(3);
+    const four = strongest(4);
+    return three.contrast > four.contrast * THREE_TIME_MARGIN ? three : four;
+  }
+
+  // Audio has no bar lines, so they are an estimate from the notes, which start at 0. Returns the beats
+  // and the time, 0 or earlier, at which the first bar begins: before the first note if that is a pickup.
+  function barGrid(notes) {
+    const envelope = onsetStrength(notes);
+    const period = beatPeriod(envelope);
+    const step = period / FRAMES_PER_SECOND;
+    const times = trackBeats(envelope, period).map((frame) => frame / FRAMES_PER_SECOND);
+    // The first bar may begin up to a bar before the first note.
+    while (times[0] > -MOST_BEATS_PER_BAR * step) times.unshift(times[0] - step);
+
+    const opening = times.findIndex((time) => time >= -step / 2);
+    // The "one" is where the bass reaches lowest.
+    const accents = times.slice(opening).map((time) => notes.reduce(
+      (accent, note) => (Math.abs(note.start - time) <= ON_THE_BEAT ? Math.max(accent, HIGHEST_KEY + 1 - note.midi) : accent),
+      0,
+    ));
+    const { beatsPerBar, phase } = findMeter(accents);
+    const first = opening + phase - (phase ? beatsPerBar : 0);
+    const origin = Math.min(times[first], 0);
+
+    const grid = times.slice(first).map((time) => time - origin);
+    grid[0] = 0;
+    const end = notes.reduce((max, note) => Math.max(max, note.start + note.ring), 0) - origin;
+    while (grid[grid.length - 1] + step < end || grid.length % beatsPerBar) grid.push(grid[grid.length - 1] + step);
+    const beats = grid.map((time, i) => ({ time, bar: Math.floor(i / beatsPerBar), beat: i % beatsPerBar }));
+    return { beats, origin };
   }
 
   // The network hears how long a string rings. With the pedal down that is far longer than the key is
@@ -168,8 +254,7 @@
       OVERTONES.includes(note.midi - other.midi) && Math.abs(other.onset - note.onset) <= CHORD_SPREAD);
   }
 
-  // The app's piece format. Audio has no bar lines, so they are an estimate: a steady 4/4 grid
-  // that starts with the first note.
+  // The app's piece format.
   function toPiece(detected) {
     if (detected.length === 0) throw new Error('Keine Klaviertöne erkannt.');
     const played = detected.filter((note) => !isOvertoneBlip(note, detected));
@@ -186,14 +271,8 @@
       // The sound must not stop while the key is still shown as held.
       note.ring = Math.max(note.ring, note.duration);
     }
-    const beat = beatSeconds(notes.map((note) => note.start));
-    const end = notes.reduce((max, note) => Math.max(max, note.start + note.ring), 0);
-    const count = Math.ceil(end / beat / BEATS_PER_BAR) * BEATS_PER_BAR;
-    const beats = Array.from({ length: count }, (_, i) => ({
-      time: i * beat,
-      bar: Math.floor(i / BEATS_PER_BAR),
-      beat: i % BEATS_PER_BAR,
-    }));
+    const { beats, origin } = barGrid(notes);
+    for (const note of notes) note.start -= origin;
     return { notes, beats };
   }
 

@@ -9,6 +9,11 @@ All notable changes to this project are documented here. The format follows
 ### Added
 
 - Notes from a piano recording (MP3 and other audio), recognised in the browser.
+- A choice of eight sampled pianos, loaded when picked.
+
+### Changed
+
+- The Yamaha C5 grand has six touch layers instead of three.
 
 ## [1.0.0] - 2026-12-25
 

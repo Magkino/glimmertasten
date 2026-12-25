@@ -2,16 +2,25 @@
 
 ## Piano samples
 
-[Salamander Grand Piano](https://github.com/sfzinstruments/SalamanderGrandPiano) by Alexander Holm,
-licensed under [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/).
+| In the app       | Recordings                                                                            | Licence                                                      |
+| ---------------- | ------------------------------------------------------------------------------------- | ------------------------------------------------------------ |
+| Yamaha C5 Flügel | [Salamander Grand Piano](https://github.com/sfzinstruments/SalamanderGrandPiano) by Alexander Holm | [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/) |
+| Yamaha C3 Flügel | [Headroom Piano](https://github.com/sfzinstruments/BengtNilsson.HeadroomPiano) by Bengt Nilsson (close microphone) | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) |
+| Steinway Flügel  | [Splendid Grand Piano](https://github.com/sfzinstruments/SplendidGrandPiano), samples by AKAI | Public domain                                  |
+| Kawai Klavier    | [Upright Piano KW](https://github.com/freepats/upright-piano-KW) by FreePats          | [CC0](https://creativecommons.org/publicdomain/zero/1.0/)    |
+| Honky-Tonk       | [Piano FB](https://github.com/freepats/old-piano-FB) by Piotr Barcz and FreePats      | [CC0](https://creativecommons.org/publicdomain/zero/1.0/)    |
+| Rhodes Mark I    | [jRhodes3d](https://github.com/sfzinstruments/jlearman.jRhodes3d) by Jeff Learman     | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)    |
+| Wurlitzer EP200  | [E-Pianos](https://github.com/sfzinstruments/GregSullivan.E-Pianos) by Greg Sullivan  | [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/)    |
+| Yamaha CP80      | [E-Pianos](https://github.com/sfzinstruments/GregSullivan.E-Pianos) by Greg Sullivan  | [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/)    |
 
 The samples are **not** covered by this repository's MIT license. They are not stored here either:
-`tools/make_samples.py` downloads them from a pinned commit when the site is built, and changes them as follows:
+`tools/make_samples.py` downloads them from pinned commits when the site is built, and changes them as follows:
 
-- keeps 3 of the 16 velocity layers, for the 30 recorded pitches
+- keeps one recorded pitch per minor third, and 6 of the 16 velocity layers of the Salamander
 - removes the silence before each attack
 - shortens each recording to 5–10 seconds with a fade-out
 - re-encodes to Opus at 128 kbit/s and embeds the result as base64
+- brings every touch layer to the same loudness, so that volume follows the touch alike on every instrument
 
 ## Transcription model
 
