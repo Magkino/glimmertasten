@@ -1,0 +1,16 @@
+# Lint and tests without a local Node.js:
+#   docker build --progress=plain -f tools/Dockerfile.test -t piano-test .
+FROM node:24-alpine
+WORKDIR /app
+COPY package.json package-lock.json ./
+RUN npm ci --no-fund --no-audit
+COPY eslint.config.js ./
+COPY js js
+COPY test test
+RUN npm run lint && npm test
+
+FROM python:3.13-alpine
+RUN pip install --no-cache-dir ruff
+COPY ruff.toml tools/make_samples.py /src/
+RUN ruff check /src && ruff format --diff /src
+COPY --from=0 /app/package.json /src/package.json

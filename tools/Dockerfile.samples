@@ -1,0 +1,9 @@
+# Rebuilds samples/piano-samples.js (downloads about 131 MB from GitHub):
+#   docker build -f tools/Dockerfile.samples -t piano-samples tools
+#   docker create --name piano-samples piano-samples
+#   docker cp piano-samples:/out/piano-samples.js samples/
+#   docker rm piano-samples && docker rmi piano-samples
+FROM python:3.13-alpine
+RUN apk add --no-cache ffmpeg
+COPY make_samples.py /make_samples.py
+RUN python -I /make_samples.py /out/piano-samples.js

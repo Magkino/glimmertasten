@@ -1,0 +1,23 @@
+{
+  "name": "glimmertasten",
+  "version": "1.0.0",
+  "private": true,
+  "description": "A browser piano trainer with falling notes, grand piano samples and rhythm training.",
+  "homepage": "https://magkino.github.io/glimmertasten/",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Magkino/glimmertasten.git"
+  },
+  "license": "MIT",
+  "engines": {
+    "node": ">=22.13"
+  },
+  "scripts": {
+    "lint": "eslint js test eslint.config.js",
+    "test": "node --test test/core.test.js"
+  },
+  "devDependencies": {
+    "@eslint/js": "^10.0.0",
+    "eslint": "^10.0.0"
+  }
+}

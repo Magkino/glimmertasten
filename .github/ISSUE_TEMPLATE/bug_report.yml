@@ -1,0 +1,20 @@
+name: Bug report
+description: Something does not work as it should
+labels: [bug]
+body:
+  - type: textarea
+    attributes:
+      label: What happened?
+      description: What did you do, what did you expect, and what happened instead?
+    validations:
+      required: true
+  - type: input
+    attributes:
+      label: Browser and operating system
+      placeholder: Chrome on macOS
+    validations:
+      required: true
+  - type: input
+    attributes:
+      label: MIDI keyboard
+      description: Model, or "computer keyboard"

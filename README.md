@@ -1,0 +1,87 @@
+<div align="center">
+
+# Glimmertasten
+
+**A piano trainer that runs entirely in your browser.**
+
+Falling notes, a sampled grand piano and real rhythm training, with a MIDI keyboard or just your computer keyboard.
+
+[**Play it now →**](https://magkino.github.io/glimmertasten/)
+
+[![Deploy](https://github.com/Magkino/glimmertasten/actions/workflows/deploy.yml/badge.svg)](https://github.com/Magkino/glimmertasten/actions/workflows/deploy.yml)
+[![License: MIT](https://img.shields.io/badge/license-MIT-c8a35b.svg)](LICENSE)
+
+![Glimmertasten playing a piece with both hands](docs/screenshot.jpg)
+
+</div>
+
+The interface is in German.
+
+## Features
+
+- **Three modes:** *Lernen* waits for the right key, *Im Takt* keeps time and judges you, *Anhören* plays the piece.
+- **Rhythm training:** count-in, metronome, per-note verdicts, an early/late tendency, one-click practice of your
+  weakest bars and a tempo trainer that speeds up after clean runs.
+- **Practice tools:** left, right or both hands, 25–125 % tempo, and bar-accurate A/B loops.
+- **Your own pieces:** drop any `.mid` file onto the window.
+- **Real piano sound:** three velocity layers, sustain pedal and a light room reverb.
+- **Private:** no accounts, no tracking. Files you load never leave your computer.
+
+## Playing
+
+| Action              | MIDI keyboard  | Computer keyboard (German layout)       |
+| ------------------- | -------------- | --------------------------------------- |
+| Lower octave        | play the keys  | `Y` to `-`, sharps on `S D G H J L Ö`   |
+| Upper octave        | play the keys  | `Q` to `+`, sharps on the number row    |
+| Shift octave        | on your device | `←` `→`                                 |
+| Start / pause       |                | `Space`                                 |
+| Start again         |                | `Enter`                                 |
+
+MIDI needs Web MIDI support: use a Chromium browser such as Chrome, Edge or Brave and allow access when asked.
+Safari has no Web MIDI. The app has been tested in Chromium only.
+
+Bluetooth headphones delay the sound, which makes your timing look late. Use a cable or the speakers for rhythm
+training.
+
+## Running locally
+
+There is no build step and no server: clone the repository and open `index.html`.
+
+The piano samples are generated, not committed. Without them the app falls back to a simple synthesizer.
+To create them (needs Python 3.12+ and ffmpeg, downloads about 131 MB):
+
+```bash
+python3 tools/make_samples.py   # or see tools/Dockerfile.samples to do it in Docker
+```
+
+## Development
+
+```bash
+npm ci
+npm run lint
+npm test
+```
+
+Without a local Node.js, run the same checks in Docker:
+
+```bash
+docker build -f tools/Dockerfile.test -t glimmertasten-test .
+```
+
+| Path              | Contents                                             |
+| ----------------- | ---------------------------------------------------- |
+| `js/practice.js`  | Practice rules: modes, timing verdicts, score, loops |
+| `js/midi-file.js` | Standard MIDI File reader                            |
+| `js/input.js`     | MIDI and computer keyboard                           |
+| `js/synth.js`     | Sample playback, reverb, metronome                   |
+| `js/render.js`    | Canvas: notes, keyboard and effects                  |
+| `js/songs.js`     | Built-in practice pieces                             |
+| `js/app.js`       | Connects the controls to everything above            |
+
+Every push to `main` is linted and tested, then published to GitHub Pages.
+
+See [CONTRIBUTING.md](CONTRIBUTING.md), [CHANGELOG.md](CHANGELOG.md) and [CREDITS.md](CREDITS.md).
+
+## License
+
+Code and practice pieces: [MIT](LICENSE). Piano samples: [CC BY 3.0](CREDITS.md).

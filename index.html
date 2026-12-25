@@ -1,0 +1,112 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <title>Glimmertasten</title>
+  <meta name="description" content="Learn piano pieces with falling notes, a real grand piano sound and rhythm training. Works with a MIDI or computer keyboard.">
+  <meta name="theme-color" content="#0a090b">
+  <meta property="og:title" content="Glimmertasten">
+  <meta property="og:description" content="A piano trainer that runs entirely in your browser.">
+  <meta property="og:type" content="website">
+  <meta property="og:url" content="https://magkino.github.io/glimmertasten/">
+  <meta property="og:image" content="https://magkino.github.io/glimmertasten/docs/screenshot.jpg">
+  <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <header class="masthead">
+    <h1 class="wordmark">Glimmertasten</h1>
+    <div class="piece">
+      <select id="song" aria-label="Stück"></select>
+      <label class="button file-button">MIDI laden<input type="file" id="file" accept=".mid,.midi"></label>
+    </div>
+    <div class="devices">
+      <span class="device" id="midi-device"><span id="midi-status">MIDI wird gesucht …</span></span>
+      <span id="sound-status"></span>
+    </div>
+  </header>
+
+  <div class="console">
+    <div class="transport">
+      <button type="button" class="button primary" id="play">Start</button>
+      <button type="button" class="button" id="restart" title="Von vorn (Eingabetaste)">Von vorn</button>
+    </div>
+
+    <fieldset class="field">
+      <legend>Modus</legend>
+      <div class="segmented">
+        <label><input type="radio" name="mode" value="wait" checked><span title="Das Stück wartet, bis du richtig drückst">Lernen</span></label>
+        <label><input type="radio" name="mode" value="play"><span title="Das Stück läuft weiter, dein Timing wird bewertet">Im Takt</span></label>
+        <label><input type="radio" name="mode" value="listen"><span title="Die App spielt vor">Anhören</span></label>
+      </div>
+    </fieldset>
+
+    <fieldset class="field">
+      <legend>Hand</legend>
+      <div class="segmented">
+        <label><input type="radio" name="hand" value="left"><span><i class="swatch left"></i>Links</span></label>
+        <label><input type="radio" name="hand" value="both"><span>Beide</span></label>
+        <label><input type="radio" name="hand" value="right" checked><span><i class="swatch right"></i>Rechts</span></label>
+      </div>
+    </fieldset>
+
+    <div class="field tempo">
+      <label class="legend" for="speed">Tempo <output id="speed-value">100%</output></label>
+      <input type="range" id="speed" min="0.25" max="1.25" step="0.05" value="1">
+    </div>
+
+    <fieldset class="field">
+      <legend>Schleife</legend>
+      <div class="loop">
+        <button type="button" class="button" id="loop-from" title="Schleife beginnt in diesem Takt">A</button>
+        <button type="button" class="button" id="loop-to" title="Schleife endet nach diesem Takt">B</button>
+        <button type="button" class="button" id="loop-clear" title="Schleife aufheben" aria-label="Schleife aufheben">✕</button>
+      </div>
+    </fieldset>
+
+    <div class="switches play-only">
+      <label class="switch"><input type="checkbox" id="metronome" checked><span>Metronom</span></label>
+      <label class="switch" title="Schneller nach sauberen Durchläufen, langsamer nach holprigen"><input type="checkbox" id="trainer"><span>Tempo steigern</span></label>
+    </div>
+  </div>
+
+  <div class="timeline">
+    <div class="track">
+      <div id="bar-marks" aria-hidden="true"></div>
+      <div id="loop-region" aria-hidden="true" hidden></div>
+      <input type="range" id="progress" min="0" max="1" step="0.001" value="0" aria-label="Position im Stück">
+    </div>
+    <span id="position"></span>
+  </div>
+
+  <main>
+    <canvas id="stage" aria-label="Fallende Noten und Klaviatur"></canvas>
+    <div class="prompt">
+      <strong id="status" aria-live="polite"></strong>
+      <span id="keyboard-help" hidden><kbd>Leertaste</kbd> Start <kbd>Eingabe</kbd> von vorn <kbd>←</kbd><kbd>→</kbd> Oktave</span>
+      <span id="error" role="alert"></span>
+    </div>
+    <section id="result" aria-live="polite" hidden>
+      <h2 id="result-title"></h2>
+      <dl id="result-counts"></dl>
+      <p id="result-advice"></p>
+      <div class="result-actions">
+        <button type="button" class="button primary" id="practise-weakest"></button>
+        <button type="button" class="button" id="result-close">Schließen</button>
+      </div>
+    </section>
+    <div id="drop-hint" hidden>MIDI-Datei hier ablegen</div>
+  </main>
+
+  <script src="samples/piano-samples.js"></script>
+  <script src="js/midi-file.js"></script>
+  <script src="js/songs.js"></script>
+  <script src="js/practice.js"></script>
+  <script src="js/input.js"></script>
+  <script src="js/synth.js"></script>
+  <script src="js/render.js"></script>
+  <script src="js/app.js"></script>
+</body>
+</html>
