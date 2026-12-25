@@ -20,7 +20,7 @@
     <h1 class="wordmark">Glimmertasten</h1>
     <div class="piece">
       <select id="song" aria-label="Stück"></select>
-      <label class="button file-button">MIDI laden<input type="file" id="file" accept=".mid,.midi"></label>
+      <label class="button file-button">MIDI / MP3 laden<input type="file" id="file" accept=".mid,.midi,audio/*"></label>
     </div>
     <div class="devices">
       <span class="device" id="midi-device"><span id="midi-status">MIDI wird gesucht …</span></span>
@@ -97,11 +97,20 @@
         <button type="button" class="button" id="result-close">Schließen</button>
       </div>
     </section>
-    <div id="drop-hint" hidden>MIDI-Datei hier ablegen</div>
+    <section id="analysis" hidden>
+      <h2 id="analysis-title"></h2>
+      <p id="analysis-phase" aria-live="polite"></p>
+      <progress id="analysis-progress" max="1" value="0" aria-labelledby="analysis-phase"></progress>
+      <p class="note">Die Datei bleibt auf deinem Rechner. Am besten klappt reines Klavier. Modell: ByteDance Piano Transcription (CC BY 4.0).</p>
+      <button type="button" class="button" id="analysis-cancel">Abbrechen</button>
+    </section>
+    <div id="drop-hint" hidden>MIDI- oder Audiodatei hier ablegen</div>
   </main>
 
   <script src="samples/piano-samples.js"></script>
   <script src="js/midi-file.js"></script>
+  <script src="js/transcribe-core.js"></script>
+  <script src="js/transcribe.js"></script>
   <script src="js/songs.js"></script>
   <script src="js/practice.js"></script>
   <script src="js/input.js"></script>

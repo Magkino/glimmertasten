@@ -1,0 +1,20 @@
+# Serves the app plus MP3s with known notes (testaudio/NAME.mp3 and NAME.json) to measure
+# transcription accuracy in a real browser. Needs samples/ and model/.
+#   docker build -f tools/Dockerfile.accuracy -t piano-accuracy .
+#   docker run --rm -p 127.0.0.1:8765:8000 piano-accuracy
+FROM node:24-alpine AS songs
+COPY js/songs.js /songs.js
+RUN node -e "console.log(JSON.stringify(require('/songs.js').SONGS))" > /songs.json
+
+FROM python:3.13-alpine
+RUN apk add --no-cache ffmpeg && pip install --no-cache-dir numpy
+WORKDIR /site
+COPY index.html styles.css ./
+COPY assets assets
+COPY js js
+COPY samples samples
+COPY model model
+COPY --from=songs /songs.json /songs.json
+COPY tools/render_test_audio.py /render.py
+RUN python /render.py samples/piano-samples.js /songs.json testaudio
+CMD ["python", "-m", "http.server", "8000"]

@@ -13,7 +13,7 @@
     "node": ">=22.13"
   },
   "scripts": {
-    "lint": "eslint js test eslint.config.js",
+    "lint": "eslint js test tools eslint.config.js",
     "test": "node --test test/core.test.js"
   },
   "devDependencies": {

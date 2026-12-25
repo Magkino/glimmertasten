@@ -32,6 +32,8 @@
   let weakestBar = null;
   let previous = performance.now();
 
+  let analysis = null; // cancels the audio file being recognised
+
   const choice = (name) => document.querySelector(`input[name="${name}"]:checked`).value;
   const mode = () => choice('mode');
   const hand = () => choice('hand');
@@ -350,17 +352,43 @@
   // The start of the given bar, or the end of the piece after the last one.
   const barStart = (index) => session.bars[index] ?? session.duration;
 
+  function showProgress(phase, fraction) {
+    const text = phase === 'model' ? 'Modell wird geladen' : 'Noten werden erkannt';
+    $('analysis-phase').textContent = `${text}: ${Math.round(fraction * 100)}%`;
+    $('analysis-progress').value = fraction;
+  }
+
+  async function recognise(file) {
+    analysis?.abort();
+    const controller = new AbortController();
+    analysis = controller;
+    setPlaying(false);
+    hideResult();
+    $('analysis-title').textContent = file.name;
+    $('analysis-phase').textContent = 'Datei wird gelesen';
+    $('analysis-progress').value = 0;
+    $('analysis').hidden = false;
+    try {
+      return await Transcriber.transcribe(file, showProgress, controller.signal);
+    } finally {
+      // A newer file may have taken over the card in the meantime.
+      if (analysis === controller) $('analysis').hidden = true;
+    }
+  }
+
   async function loadFile(file) {
     if (!file) return;
+    $('error').textContent = '';
     try {
-      const { notes, beats } = MidiFile.parseMidiFile(await file.arrayBuffer());
-      const title = file.name.replace(/\.midi?$/i, '');
+      const isMidi = /\.midi?$/i.test(file.name);
+      const { notes, beats } = isMidi ? MidiFile.parseMidiFile(await file.arrayBuffer()) : await recognise(file);
+      const title = file.name.replace(/\.[^.]+$/, '');
       songs.push({ title, notes, beats });
       $('song').add(new Option(title, String(songs.length - 1)));
       selectSong(songs.length - 1);
-      $('error').textContent = '';
     } catch (error) {
-      $('error').textContent = `${file.name}: ${error.message}`;
+      // A cancelled recognition is not a failure.
+      if (error.name !== 'AbortError') $('error').textContent = `${file.name}: ${error.message}`;
     }
   }
 
@@ -403,6 +431,7 @@
     restart();
   });
   $('result-close').addEventListener('click', hideResult);
+  $('analysis-cancel').addEventListener('click', () => analysis?.abort());
   $('progress').addEventListener('input', (event) => {
     const time = Number(event.target.value) * session.duration;
     cue(session.bars[Practice.barIndexAt(session.bars, time)], false);

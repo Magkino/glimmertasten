@@ -33,10 +33,22 @@ jobs:
           sudo apt-get update
           sudo apt-get install --yes --no-install-recommends ffmpeg
           python3 -I tools/make_samples.py
+      # The key covers transcribe-core.js because the model build also tests its note decoding.
+      - uses: actions/cache@v6
+        id: model
+        with:
+          path: model
+          key: piano-model-${{ hashFiles('tools/Dockerfile.model', 'tools/export_model.py', 'tools/check_port.js', 'js/transcribe-core.js') }}
+      - name: Build the transcription model
+        if: steps.model.outputs.cache-hit != 'true'
+        run: |
+          docker build -f tools/Dockerfile.model -t piano-model .
+          docker create --name piano-model piano-model
+          docker cp piano-model:/out/. model
       - name: Assemble the site
         run: |
           mkdir -p _site/docs
-          cp -r index.html styles.css js assets samples _site/
+          cp -r index.html styles.css js assets samples model _site/
           cp docs/screenshot.jpg _site/docs/
       - uses: actions/upload-pages-artifact@v5
         with:

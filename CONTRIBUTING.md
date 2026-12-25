@@ -11,5 +11,6 @@ Bug reports and pull requests are welcome.
 ## Guidelines
 
 - Plain HTML, CSS and JavaScript, no build step. The app must keep working when `index.html` is opened from disk.
+  Recognising recordings is the one exception: browsers do not allow its worker there.
 - Scripts are classic scripts, not ES modules, because browsers block modules on `file://`.
 - Do not add music or audio you do not have the right to redistribute.

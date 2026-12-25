@@ -9,13 +9,13 @@ module.exports = [
     languageOptions: {
       sourceType: 'script',
       globals: globals(
-        'window document navigator performance console module requestAnimationFrame AudioContext Option atob ResizeObserver ' +
-          'MidiFile Songs Practice Input Synth Renderer',
+        'window document navigator performance console module requestAnimationFrame AudioContext Option atob ResizeObserver OfflineAudioContext Worker AbortController location self importScripts ' +
+          'fetch URL ort MidiFile Songs Practice Input Synth Renderer TranscribeCore Transcriber',
       ),
     },
   },
   {
-    files: ['test/**/*.js', 'eslint.config.js'],
-    languageOptions: { sourceType: 'commonjs', globals: globals('require module __dirname Buffer') },
+    files: ['test/**/*.js', 'tools/**/*.js', 'eslint.config.js'],
+    languageOptions: { sourceType: 'commonjs', globals: globals('require module __dirname Buffer process console setTimeout') },
   },
 ];

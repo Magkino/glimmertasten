@@ -378,7 +378,8 @@ kbd {
   color: var(--signal);
 }
 
-#result {
+#result,
+#analysis {
   position: absolute;
   top: 14px;
   right: 20px;
@@ -406,6 +407,11 @@ kbd {
 #result-advice { margin: 0 0 14px; }
 #result-advice:empty { display: none; }
 .result-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+
+#analysis h2 { margin: 0 0 8px; font: 400 22px/1.2 var(--display); overflow-wrap: anywhere; }
+#analysis p { margin: 0 0 10px; }
+#analysis .note { color: var(--muted); font-size: 12px; }
+#analysis progress { width: 100%; margin: 0 0 12px; accent-color: var(--brass); }
 
 #drop-hint {
   position: absolute;

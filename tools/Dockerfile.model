@@ -1,0 +1,28 @@
+# Builds model/, the files the page needs to transcribe audio (downloads about 800 MB while building).
+# The build fails if the converted model or the JavaScript port differ from the original.
+#   docker build -f tools/Dockerfile.model -t piano-model .
+#   docker create --name piano-model piano-model
+#   docker cp piano-model:/out/. model
+#   docker rm piano-model && docker rmi piano-model
+FROM python:3.12-slim AS convert
+RUN pip install --no-cache-dir torch==2.16.0 --index-url https://download.pytorch.org/whl/cpu
+RUN pip install --no-cache-dir piano-transcription-inference==0.0.6 torchlibrosa==0.1.0 onnx==1.24.0 onnxruntime==1.32.0 audioread
+ADD https://zenodo.org/api/records/4034264/files/CRNN_note_F1=0.9677_pedal_F1=0.9186.pth/content /weights/checkpoint.pth
+COPY tools/export_model.py /convert/
+RUN python /convert/export_model.py /weights/checkpoint.pth /out/piano.onnx /reference
+
+FROM node:24-alpine AS runtime
+WORKDIR /runtime
+RUN npm pack onnxruntime-web@1.31.1 --silent && tar -xzf onnxruntime-web-1.31.1.tgz
+
+FROM node:24-alpine AS check
+COPY --from=convert /reference /reference
+COPY tools/check_port.js js/transcribe-core.js /check/
+RUN node /check/check_port.js /reference /check/transcribe-core.js && touch /passed
+
+FROM alpine:3
+COPY --from=check /passed /passed
+COPY --from=convert /out /out
+COPY --from=runtime /runtime/package/dist/ort.wasm.min.js /out/
+COPY --from=runtime /runtime/package/dist/ort-wasm-simd-threaded.mjs /out/
+COPY --from=runtime /runtime/package/dist/ort-wasm-simd-threaded.wasm /out/

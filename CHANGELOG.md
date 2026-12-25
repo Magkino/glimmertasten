@@ -4,6 +4,12 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Added
+
+- Notes from a piano recording (MP3 and other audio), recognised in the browser.
+
 ## [1.0.0] - 2026-12-25
 
 ### Added

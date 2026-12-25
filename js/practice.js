@@ -46,7 +46,9 @@
   // modes: 'listen' (app plays), 'wait' (song pauses until the right keys), 'play' (keep the beat)
   function createSession(notes, { mode, hand, beats }) {
     const isMine = (note) => mode !== 'listen' && (hand === 'both' || note.hand === hand);
-    const duration = notes.reduce((end, n) => Math.max(end, n.start + n.duration), 0);
+    // A transcribed note can keep sounding (`ring`) after its key is released (`duration`).
+    const silentAt = (note) => note.start + (note.ring ?? note.duration);
+    const duration = notes.reduce((end, n) => Math.max(end, silentAt(n)), 0);
     const bars = barStarts(beats);
 
     let time = -LEAD_IN;
@@ -115,7 +117,7 @@
       }
       const ended = [];
       for (const note of sounding) {
-        if (note.start + note.duration <= time) {
+        if (silentAt(note) <= time) {
           sounding.delete(note);
           ended.push(note);
         }
@@ -206,7 +208,8 @@
       get time() { return time; },
       get waiting() { return waiting; },
       get combo() { return combo; },
-      get sounding() { return [...sounding]; },
+      // The keys held down right now.
+      get sounding() { return [...sounding].filter((n) => time < n.start + n.duration); },
       get finished() { return time > duration + 1; },
       duration,
       bars,

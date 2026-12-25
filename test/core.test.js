@@ -5,6 +5,8 @@ const { parseMidiFile } = require('../js/midi-file.js');
 const { createSession, barIndexAt, countInBeats, nextSpeed, LEAD_IN } = require('../js/practice.js');
 const { SONGS } = require('../js/songs.js');
 const { decodeMidiMessage, offsetOfCode, labelFor } = require('../js/input.js');
+const { SAMPLE_RATE, enframe, deframe, decodeNotes, toPiece } = require('../js/transcribe-core.js');
+const { runNetwork } = require('../js/transcribe.js');
 
 const chunk = (id, bytes) => [...Buffer.from(id), 0, 0, 0, bytes.length, ...bytes];
 const END = [0, 0xff, 0x2f, 0];
@@ -185,4 +187,103 @@ test('computer keys map to notes and carry German labels', () => {
   assert.equal(labelFor(60, 'left', 48), ',');
   assert.equal(labelFor(60, 'right', 48), 'Q');
   assert.equal(labelFor(90, 'right', 48), '');
+});
+
+test('audio is cut into ten second windows that overlap by half', () => {
+  assert.equal(enframe(new Float32Array(3 * SAMPLE_RATE)).length, 1);
+  const segments = enframe(new Float32Array(25 * SAMPLE_RATE));
+  assert.equal(segments.length, 5);
+  assert.ok(segments.every((segment) => segment.length === 10 * SAMPLE_RATE));
+});
+
+test('windows are joined from their middles', () => {
+  const chunks = [1, 2, 3].map((value) => new Float32Array(1001 * 88).fill(value));
+  const joined = deframe(chunks);
+  assert.equal(joined.length, 2000 * 88);
+  const frame = (n) => joined[n * 88];
+  assert.deepEqual([frame(749), frame(750), frame(1249), frame(1250), frame(1999)], [1, 2, 2, 3, 3]);
+});
+
+test('an onset peak with a sounding frame becomes one note', () => {
+  const roll = () => new Float32Array(200 * 88);
+  const rolls = {
+    reg_onset_output: roll(), reg_offset_output: roll(), frame_output: roll(), velocity_output: roll(),
+  };
+  const middleC = 60 - 21;
+  [0.2, 0.6, 0.9, 0.6, 0.2].forEach((value, i) => { rolls.reg_onset_output[(48 + i) * 88 + middleC] = value; });
+  for (let n = 50; n <= 100; n++) rolls.frame_output[n * 88 + middleC] = 1;
+  rolls.velocity_output[50 * 88 + middleC] = 0.5;
+
+  assert.deepEqual(decodeNotes(rolls), [{ midi: 60, onset: 0.5, offset: 1.01, velocity: 0.5 }]);
+});
+
+test('a transcription starts at its first note and gets a steady beat', () => {
+  const detected = Array.from({ length: 16 }, (_, i) => (
+    { midi: i % 2 ? 72 : 48, onset: 2 + i * 0.5, offset: 2.4 + i * 0.5, velocity: 0.6 }
+  ));
+  const { notes, beats } = toPiece(detected);
+  assert.equal(notes[0].start, 0);
+  assert.deepEqual([notes[0].hand, notes[1].hand], ['left', 'right']);
+  assert.ok(Math.abs(beats[1].time - 0.5) < 0.011);
+  assert.equal(beats.length % 4, 0);
+});
+
+test('audio without piano notes is reported', () => {
+  assert.throws(() => toPiece([]), /Keine Klaviertöne/);
+});
+
+test('a ringing note counts as held only until the same hand plays again', () => {
+  const note = (midi, onset, offset) => ({ midi, onset, offset, velocity: 0.6 });
+  // A bass note under the pedal, a left-hand chord and a right-hand note above it.
+  const { notes } = toPiece([note(36, 0, 1.8), note(72, 0.2, 1.8), note(52, 0.6, 1.8), note(55, 0.62, 1.8)]);
+  assert.deepEqual(notes.map((n) => +n.duration.toFixed(2)), [0.6, 1.6, 1.2, 1.18]);
+  assert.deepEqual(notes.map((n) => +n.ring.toFixed(2)), [1.8, 1.6, 1.2, 1.18]);
+});
+
+test('a ringing note keeps sounding after its key is released', () => {
+  const notes = [{ midi: 36, hand: 'left', velocity: 0.6, start: 0, duration: 0.5, ring: 1.5 }];
+  const session = createSession(notes, { mode: 'listen', hand: 'both', beats: [{ time: 0, bar: 0, beat: 0 }] });
+  session.seek(0);
+  assert.equal(session.advance(0.1).started.length, 1);
+  assert.equal(session.sounding.length, 1);
+  assert.deepEqual(session.advance(0.6).ended, []);
+  assert.equal(session.sounding.length, 0);
+  assert.equal(session.advance(1).ended.length, 1);
+});
+
+test('a blip an overtone above a struck note is dropped, any other short note stays visible', () => {
+  const note = (midi, onset, offset) => ({ midi, onset, offset, velocity: 0.6 });
+  const { notes } = toPiece([note(48, 0, 1), note(60, 0.01, 0.06), note(64, 0.02, 0.07), note(72, 2, 2.05)]);
+  assert.deepEqual(notes.map((n) => n.midi), [48, 64, 72]);
+  assert.deepEqual(notes.map((n) => +n.duration.toFixed(2)), [1, 0.15, 0.15]);
+  assert.deepEqual(notes.map((n) => +n.ring.toFixed(2)), [1, 0.15, 0.15]);
+});
+
+test('a note is not cut to a sliver by the next one, except when its own key is struck again', () => {
+  const note = (midi, onset, offset) => ({ midi, onset, offset, velocity: 0.6 });
+  const { notes } = toPiece([note(64, 0, 1), note(67, 0.08, 1), note(72, 0.5, 0.6), note(72, 0.6, 1)]);
+  assert.deepEqual(notes.map((n) => +n.duration.toFixed(2)), [0.5, 0.42, 0.1, 0.4]);
+});
+
+// Stands in for a model thread: answers each segment with itself, or every message with `failure`.
+const fakeWorker = (delay, failure) => {
+  const worker = {
+    postMessage({ audio }) {
+      const answer = failure ? { error: failure } : audio ? { rolls: audio } : {};
+      setTimeout(() => worker.onmessage({ data: answer }), audio ? delay : 0);
+    },
+  };
+  return worker;
+};
+
+test('segments keep their order although the threads finish out of order', async () => {
+  const progress = [];
+  const workers = [fakeWorker(15), fakeWorker(1)];
+  const rolls = await runNetwork(workers, 'model', ['a', 'b', 'c', 'd'], (fraction) => progress.push(fraction));
+  assert.deepEqual(rolls, ['a', 'b', 'c', 'd']);
+  assert.deepEqual(progress, [0.25, 0.5, 0.75, 1]);
+});
+
+test('a failing thread fails the recognition', async () => {
+  await assert.rejects(runNetwork([fakeWorker(1, 'kaputt')], 'model', ['a'], () => {}), /kaputt/);
 });

@@ -10,3 +10,6 @@ _site/
 
 # Local launcher, unsigned
 Glimmertasten.app/
+
+# Built by tools/Dockerfile.model (about 75 MB)
+model/
