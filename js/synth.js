@@ -1,14 +1,19 @@
-// Sound: a sampled grand piano with a little room reverb, plus the metronome click.
-// Until the samples are decoded, or without them, a simple synthesizer stands in.
+// Sound: sampled instruments and synthesizers with a little room reverb, plus the metronome click.
 (function (root) {
   'use strict';
 
-  const PARTIALS = [
-    { type: 'triangle', ratio: 1, gain: 1 },
-    { type: 'sine', ratio: 2, gain: 0.35 },
-    { type: 'sine', ratio: 3, gain: 0.12 },
-  ];
-  const HIGHEST_DAMPED_KEY = 89; // strings above this have no dampers and ring on
+  // Plays until the first recordings are decoded, or without them.
+  const STAND_IN = {
+    oscillators: [{ type: 'triangle' }, { type: 'sine', ratio: 2, gain: 0.35 }, { type: 'sine', ratio: 3, gain: 0.12 }],
+    attack: 0.008,
+    decay: 0.65,
+    sustain: 0,
+    release: 0.09,
+    level: 0.35,
+  };
+  const DAMPER_SECONDS = 0.09; // how fast a released recording dies away, unless the instrument says otherwise
+  const HIGHEST_DAMPED_KEY = 89; // piano strings above this have no dampers and ring on
+  const HIGHEST_CUTOFF = 18000;
 
   // Decaying noise is a serviceable impulse response for a small room.
   function roomImpulse(context, seconds) {
@@ -50,6 +55,12 @@
   // same way on every instrument.
   const touchGain = (velocity) => 0.9 * (velocity / 0.7) ** 1.2;
 
+  // Moves an audio parameter from one value towards another, fast at first.
+  function glide(param, from, to, seconds, at) {
+    param.setValueAtTime(from, at);
+    param.setTargetAtTime(to, at, seconds);
+  }
+
   function createSynth() {
     const context = new AudioContext({ latencyHint: 'interactive' });
     const limiter = context.createDynamicsCompressor();
@@ -62,15 +73,18 @@
     reverbLevel.gain.value = 0.16;
     reverb.connect(reverbLevel).connect(limiter);
 
-    let layers = []; // empty until an instrument has been loaded
+    let layers = []; // empty for synthesizers and until the first recordings have been loaded
+    let patch = STAND_IN; // what plays while there are no recordings
+    let damperSeconds = DAMPER_SECONDS;
     let highestDamped = HIGHEST_DAMPED_KEY;
     let latestLoad = 0;
     const voices = new Map(); // key -> stop function
     const sustained = new Set();
     let pedalDown = false;
 
-    // Switches to another set of recordings. Resolves to false if a later call has overtaken this one.
-    async function loadSamples(samples, { electric = false } = {}) {
+    // Switches the instrument; a synthesizer comes with no recordings. Resolves to false if a later call has
+    // overtaken this one.
+    async function loadInstrument(instrument, samples = []) {
       const load = ++latestLoad;
       const decoded = await Promise.all(
         samples.map(async ({ data, ...sample }) => {
@@ -79,42 +93,88 @@
       );
       if (load !== latestLoad) return false;
       layers = toLayers(decoded);
-      // Electric pianos damp every key.
-      highestDamped = electric ? Infinity : HIGHEST_DAMPED_KEY;
+      patch = instrument.patch ?? STAND_IN;
+      damperSeconds = instrument.damperSeconds ?? DAMPER_SECONDS;
+      highestDamped = instrument.highKeysRing ? HIGHEST_DAMPED_KEY : Infinity;
       return true;
     }
 
-    // Returns a gain node that fades out on release, fed by the closest recording.
+    // A voice fed by the closest recording. `output` is what fades out when the key is released.
     function playRecording(midi, velocity, at) {
       const recording = pickRecording(layers, midi, velocity);
       const source = context.createBufferSource();
       source.buffer = recording.buffer;
       source.playbackRate.value = 2 ** ((midi - recording.midi + recording.tune / 100) / 12);
-      const envelope = context.createGain();
-      envelope.gain.value = touchGain(velocity) * recording.gain;
-      source.connect(envelope);
+      const output = context.createGain();
+      output.gain.value = touchGain(velocity) * recording.gain;
+      source.connect(output);
       source.start(at);
-      return { envelope, sources: [source] };
+      return { output, sources: [source], releaseSeconds: damperSeconds };
     }
 
-    function playSynthetic(midi, velocity, at) {
+    // A voice made of oscillators, as described by `patch` (see js/instruments.js).
+    function playPatch(midi, velocity, at) {
+      const { attack, decay, sustain, release, level, filter, vibrato, fm } = patch;
       const frequency = 440 * 2 ** ((midi - 69) / 12);
-      const envelope = context.createGain();
-      envelope.gain.setValueAtTime(0.0001, at);
-      envelope.gain.exponentialRampToValueAtTime(0.28 * velocity, at + 0.008);
-      envelope.gain.exponentialRampToValueAtTime(0.0001, at + 5);
-      const sources = PARTIALS.map((partial) => {
-        const oscillator = context.createOscillator();
-        oscillator.type = partial.type;
-        oscillator.frequency.value = frequency * partial.ratio;
-        const gain = context.createGain();
-        gain.gain.value = partial.gain;
-        oscillator.connect(gain).connect(envelope);
-        oscillator.start(at);
-        oscillator.stop(at + 5.1);
-        return oscillator;
-      });
-      return { envelope, sources };
+      const sources = [];
+      const oscillator = (type, hertz) => {
+        const node = context.createOscillator();
+        node.type = type;
+        node.frequency.value = hertz;
+        sources.push(node);
+        return node;
+      };
+      const amplifier = (value) => {
+        const node = context.createGain();
+        node.gain.value = value;
+        return node;
+      };
+
+      const peak = level * touchGain(velocity);
+      const envelope = amplifier(0);
+      envelope.gain.setValueAtTime(0, at);
+      envelope.gain.linearRampToValueAtTime(peak, at + attack);
+      envelope.gain.setTargetAtTime(peak * sustain, at + attack, decay);
+      const output = amplifier(1);
+      envelope.connect(output);
+
+      let input = envelope;
+      if (filter) {
+        input = context.createBiquadFilter();
+        input.Q.value = filter.q;
+        const cutoff = (harmonic) => Math.min(HIGHEST_CUTOFF, harmonic * frequency);
+        glide(input.frequency, cutoff(filter.from), cutoff(filter.to), filter.seconds, at);
+        input.connect(envelope);
+      }
+
+      let wobble; // vibrato depth in cents, shared by all oscillators
+      if (vibrato) {
+        wobble = amplifier(0);
+        wobble.gain.setTargetAtTime(vibrato.cents, at + vibrato.delay, 0.1);
+        oscillator('sine', vibrato.rate).connect(wobble);
+      }
+
+      let modulation; // frequency modulation in Hz, shared by all oscillators
+      if (fm) {
+        const hertz = fm.ratio * frequency;
+        modulation = amplifier(0);
+        glide(modulation.gain, fm.from * hertz, fm.to * hertz, fm.seconds, at);
+        oscillator('sine', hertz).connect(modulation);
+      }
+
+      for (const { type, ratio = 1, detune = 0, gain = 1 } of patch.oscillators) {
+        const node = oscillator(type, ratio * frequency);
+        node.detune.value = detune;
+        wobble?.connect(node.detune);
+        modulation?.connect(node.frequency);
+        node.connect(amplifier(gain)).connect(input);
+      }
+
+      for (const source of sources) {
+        source.start(at);
+        if (sustain === 0) source.stop(at + attack + 8 * decay); // silent by then
+      }
+      return { output, sources, releaseSeconds: release };
     }
 
     function stop(key) {
@@ -128,23 +188,22 @@
     function start(key, midi, velocity) {
       stop(key);
       const at = context.currentTime;
-      const { envelope, sources } = layers.length
-        ? playRecording(midi, velocity, at)
-        : playSynthetic(midi, velocity, at);
-      envelope.connect(limiter);
-      envelope.connect(reverb);
+      const play = layers.length ? playRecording : playPatch;
+      const { output, sources, releaseSeconds } = play(midi, velocity, at);
+      output.connect(limiter);
+      output.connect(reverb);
+      const damped = midi <= highestDamped;
       voices.set(key, () => {
-        if (midi > highestDamped) return;
+        if (!damped) return;
         const end = context.currentTime;
-        envelope.gain.cancelScheduledValues(end);
-        envelope.gain.setTargetAtTime(0.0001, end, 0.09);
-        for (const source of sources) source.stop(end + 0.6);
+        output.gain.setTargetAtTime(0.0001, end, releaseSeconds);
+        for (const source of sources) source.stop(end + 7 * releaseSeconds);
       });
     }
 
     // Keys are strings such as "user:60" or "song:60" so the player and the song never cut each other off.
     return {
-      loadSamples,
+      loadInstrument,
       resume: () => context.resume().catch((error) => console.error('Ton kann nicht gestartet werden:', error)),
       noteOn(key, midi, velocity) {
         sustained.delete(key);

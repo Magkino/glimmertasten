@@ -439,9 +439,9 @@
     $('instrument').value = instrument.id;
     $('sound-status').textContent = `${instrument.name} wird geladen …`;
     try {
-      const recordings = await fetchRecordings(instrument.id);
+      const recordings = instrument.patch ? [] : await fetchRecordings(instrument.id);
       // Another choice may have been made while this one was on its way.
-      if (wantedInstrument !== instrument || !(await synth.loadSamples(recordings, instrument))) return;
+      if (wantedInstrument !== instrument || !(await synth.loadInstrument(instrument, recordings))) return;
       soundingInstrument = instrument;
       rememberInstrument(instrument.id);
       $('sound-status').textContent = `Klang: ${instrument.credit}`;
@@ -454,16 +454,16 @@
         $('sound-status').textContent = `${failed} Klang: ${soundingInstrument.credit}`;
       } else {
         $('sound-status').textContent =
-          'Einfacher Synthesizer-Klang: Klavier-Samples fehlen (siehe tools/Dockerfile.samples).';
+          'Einfacher Ersatzklang: Aufnahmen fehlen (siehe tools/Dockerfile.samples).';
       }
     }
   }
 
   function setUpInstruments() {
-    for (const [label, electric] of [['Akustisch', false], ['Elektrisch', true]]) {
+    for (const label of new Set(Instruments.INSTRUMENTS.map((instrument) => instrument.group))) {
       const group = document.createElement('optgroup');
       group.label = label;
-      const members = Instruments.INSTRUMENTS.filter((instrument) => Boolean(instrument.electric) === electric);
+      const members = Instruments.INSTRUMENTS.filter((instrument) => instrument.group === label);
       group.append(...members.map((instrument) => new Option(instrument.name, instrument.id)));
       $('instrument').append(group);
     }

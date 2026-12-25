@@ -1,4 +1,4 @@
-"""Download piano recordings and pack each instrument into one script file.
+"""Download instrument recordings and pack each instrument into one script file.
 
 The app is opened from disk, where browsers do not let pages fetch files, so the
 audio is embedded as base64 in plain <script> files that the app loads on demand.
@@ -29,9 +29,18 @@ SPACING = 3
 FADE_SECONDS = 1.5
 # The Salamander layer whose loudness all layers of all instruments are brought to.
 REFERENCE_LAYER = 68
+# Where the silence before a hit ends: -60 dB, or lower for a recording that is itself very quiet.
+SILENCE_DB = -60.0
+HIT_BELOW_PEAK_DB = 40.0
 ATTEMPTS = 3
 PARALLEL = 8
 DEFAULT_OUTPUT = Path(__file__).resolve().parent.parent / "samples"
+
+# The notes recorded for instruments of the Versilian library, as its file names spell them.
+HARP_NOTES = "E1 G1 B1 D2 F2 A2 C3 E3 G3 B3 D4 F4 A4 C5 E5 G5 B5 D6 F6 A6 B6 D7 F7"
+VIBRAPHONE_NOTES = "F2 A2 C3 E3 G3 B3 D4 F4 A4 C5 E5"
+MARIMBA_NOTES = "F1 C2 G2 B2 F3 C4 G4 B4 F5 C6"
+GLOCKENSPIEL_NOTES = "G4 C5 G5 C6 G6 C7"
 
 Read = Callable[[str], str]
 
@@ -52,6 +61,9 @@ class Instrument:
     commit: str
     recordings: Callable[[Read], list[Recording]]
     credit: str
+    # For libraries whose recordings differ a lot in loudness and come without a map that evens them out:
+    # bring every single recording to the reference instead of every layer as a whole.
+    level_each: bool = False
 
 
 def midi_of(key: str) -> int:
@@ -124,6 +136,102 @@ def steinway(read: Read) -> list[Recording]:
     ]
 
 
+def versilian_midi(name: str) -> int:
+    """Apart from the harp, the Versilian library calls middle C "C3"."""
+    return midi_of(name) + 12
+
+
+def harp(read: Read) -> list[Recording]:
+    folder = "Chordophones/Composite Chordophones/Concert Harp/"
+    names = HARP_NOTES.split()
+    # The takes that are not called "mf1" or "f1".
+    soft = {"E1": "f1", "G1": "f1", "C3": "mf3", "D7": "p1", "F7": "p1"}
+    loud = {"C3": "f2"}
+    return [
+        Recording(f"{folder}KSHarp_{name}_{takes.get(name, usual)}.wav", midi_of(name), top)
+        for takes, usual, top in ((soft, "mf1", 90), (loud, "f1", 127))
+        for name in names
+    ]
+
+
+def harpsichord(read: Read) -> list[Recording]:
+    folder = "Chordophones/Zithers/Harpsichord, French/Sustains/"
+    octaves = {"A#": range(5), "C": range(1, 6), "D": range(5), "E": range(1, 5), "F#": range(1, 5), "G#": range(5)}
+    return [
+        Recording(f"{folder}Harpsi2_Normal_{note}{octave}_rr1_Main.wav", versilian_midi(f"{note}{octave}"), 127)
+        for note, numbers in octaves.items()
+        for octave in numbers
+    ]
+
+
+def vibraphone(read: Read) -> list[Recording]:
+    folder = "Idiophones/Struck Idiophones/Vibraphone/Soft Mallets/"
+    second_takes = {("C3", 1), ("E3", 1)}
+    return [
+        Recording(
+            f"{folder}Vibes_soft_{name}_v{layer}_rr{2 if (name, layer) in second_takes else 1}_Main.wav",
+            versilian_midi(name),
+            top,
+        )
+        for layer, top in ((1, 80), (2, 127))
+        for name in VIBRAPHONE_NOTES.split()
+    ]
+
+
+def marimba(read: Read) -> list[Recording]:
+    folder = "Idiophones/Struck Idiophones/Marimba/"
+    return [
+        Recording(f"{folder}Marimba_hit_Outrigger_{name}_{dynamic}_01.wav", versilian_midi(name), top)
+        for dynamic, top in (("soft", 60), ("med", 100), ("loud", 127))
+        for name in MARIMBA_NOTES.split()
+    ]
+
+
+def glockenspiel(read: Read) -> list[Recording]:
+    folder = "Idiophones/Struck Idiophones/Glockenspiel/"
+    return [
+        Recording(f"{folder}glock_medium_{name}_01.wav", versilian_midi(name), 127)
+        for name in GLOCKENSPIEL_NOTES.split()
+    ]
+
+
+def kalimba(read: Read) -> list[Recording]:
+    folder = "Idiophones/Plucked Idiophones/Kalimba, Kenya/"
+    # Each tine with the cents it has to be shifted by to be in tune, as measured from the recording.
+    tines = {
+        "B2_k8": 9,
+        "C#3_k7": -20,
+        "D#3_k6": 5,
+        "F#3_k5": 1,
+        "G#3_k4": -26,
+        "B3_k3": -18,
+        "C#4_k2": -20,
+        "D#4_k13": -28,
+        "F#4_k14": -36,
+        "A4_k1": 37,
+    }
+    return [
+        Recording(
+            f"{folder}Mbira6_Normal_MainSpirit_{tine}_vl3_rr2.wav",
+            versilian_midi(tine.split("_")[0]),
+            127,
+            tune=cents,
+        )
+        for tine, cents in tines.items()
+    ]
+
+
+def versilian(name: str, recordings: Callable[[Read], list[Recording]]) -> Instrument:
+    return Instrument(
+        name,
+        "sgossner/VCSL",
+        "c1ea7bcc3c7309650ab0da9d15c9cd1fbc4a4c7e",
+        recordings,
+        "Versilian Community Sample Library, CC0",
+        level_each=True,
+    )
+
+
 # The first one must be the Salamander: it provides the loudness the others are matched to.
 INSTRUMENTS = (
     Instrument(
@@ -182,6 +290,19 @@ INSTRUMENTS = (
         mapped("CP80/CP80.sfz", "CP80/Samples/"),
         "Yamaha CP80 by Greg Sullivan, CC BY 3.0",
     ),
+    Instrument(
+        "guitar",
+        "freepats/spanish-classical-guitar",
+        "6f4eb1b092acc88f5448cea1a0001bd07b971af8",
+        mapped("SpanishClassicalGuitar-20190618.sfz"),
+        "Spanish Classical Guitar by FreePats, CC0",
+    ),
+    versilian("harp", harp),
+    versilian("harpsichord", harpsichord),
+    versilian("vibraphone", vibraphone),
+    versilian("marimba", marimba),
+    versilian("glockenspiel", glockenspiel),
+    versilian("kalimba", kalimba),
 )
 
 
@@ -222,21 +343,22 @@ def seconds_for(midi: int) -> float:
     return 8.0 if midi < 72 else 5.0
 
 
-def volume_of(path: Path, *options: str) -> float:
-    """Mean level in dB, as measured by ffmpeg."""
+def volume_of(path: Path, statistic: str, *options: str) -> float:
+    """The "mean_volume" or "max_volume" in dB, as measured by ffmpeg."""
     command = ["ffmpeg", "-hide_banner", "-nostats", *options, "-i", str(path)]
     command += ["-af", "volumedetect", "-f", "null", "-"]
     result = subprocess.run(command, capture_output=True, text=True, check=False)
-    measured = re.search(r"mean_volume: (-?[\d.]+) dB", result.stderr)
+    measured = re.search(rf"{statistic}: (-?[\d.]+) dB", result.stderr)
     if result.returncode != 0 or measured is None:
         raise RuntimeError(f"ffmpeg cannot measure {path.name}:\n{result.stderr}")
     return float(measured[1])
 
 
 def encode(source: Path, target: Path, seconds: float) -> None:
+    silence = min(SILENCE_DB, volume_of(source, "max_volume") - HIT_BELOW_PEAK_DB)
     filters = (
         # Cut the silence before the hammer strikes, or every note sounds late.
-        "silenceremove=start_periods=1:start_threshold=-60dB,"
+        f"silenceremove=start_periods=1:start_threshold={silence}dB,"
         # Reversed, so the fade sits at the end however long the recording is.
         f"atrim=end={seconds},areverse,afade=t=in:d={FADE_SECONDS},areverse"
     )
@@ -247,18 +369,23 @@ def encode(source: Path, target: Path, seconds: float) -> None:
 def convert(instrument: Instrument, recording: Recording) -> tuple[float, str]:
     """The loudness of one recording's first half second and its base64 audio."""
     with tempfile.TemporaryDirectory() as folder:
-        source = Path(folder) / "source.flac"
+        source = Path(folder) / f"source{Path(recording.path).suffix}"
         target = Path(folder) / "sample.ogg"
         source.write_bytes(fetch(instrument, recording.path))
         encode(source, target, seconds_for(recording.midi))
-        loudness = volume_of(target, "-t", "0.5")
+        loudness = volume_of(target, "mean_volume", "-t", "0.5")
         return loudness, base64.b64encode(target.read_bytes()).decode("ascii")
 
 
 def layer_levels(recordings: list[Recording], loudness: list[float]) -> dict[int, float]:
-    """Typical loudness in dB of every touch layer around the middle of the keyboard."""
-    middle = [(r.top, value + r.volume) for r, value in zip(recordings, loudness, strict=True) if 48 <= r.midi <= 72]
-    return {top: statistics.median(value for layer, value in middle if layer == top) for top, _ in middle}
+    """Typical loudness in dB of every touch layer around the middle of the keyboard, or of the whole layer
+    for an instrument that does not reach the middle."""
+    levels = {}
+    for top in {r.top for r in recordings}:
+        layer = [(r.midi, value + r.volume) for r, value in zip(recordings, loudness, strict=True) if r.top == top]
+        middle = [value for midi, value in layer if 48 <= midi <= 72]
+        levels[top] = statistics.median(middle or [value for _, value in layer])
+    return levels
 
 
 def main(output: Path) -> None:
@@ -273,15 +400,13 @@ def main(output: Path) -> None:
             reference = levels[REFERENCE_LAYER]
         # Every layer of every instrument is brought to one loudness, so that the app alone decides how
         # loud a touch sounds and the layers only contribute the change of tone.
+        gains = [
+            reference - loudness if instrument.level_each else r.volume + reference - levels[r.top]
+            for r, (loudness, _) in zip(recordings, converted, strict=True)
+        ]
         samples = [
-            {
-                "midi": r.midi,
-                "top": r.top,
-                "gain": round(10 ** ((r.volume + reference - levels[r.top]) / 20), 3),
-                "tune": r.tune,
-                "data": data,
-            }
-            for r, (_, data) in zip(recordings, converted, strict=True)
+            {"midi": r.midi, "top": r.top, "gain": round(10 ** (gain / 20), 3), "tune": r.tune, "data": data}
+            for r, (_, data), gain in zip(recordings, converted, gains, strict=True)
         ]
         target = output / f"{instrument.name}.js"
         target.write_text(

@@ -8,7 +8,7 @@ const { createSession, barIndexAt, countInBeats, nextSpeed, LEAD_IN } = require(
 const { SONGS } = require('../js/songs.js');
 const { decodeMidiMessage, offsetOfCode, labelFor } = require('../js/input.js');
 const { SAMPLE_RATE, enframe, deframe, decodeNotes, toPiece } = require('../js/transcribe-core.js');
-const { toLayers, pickRecording } = require('../js/synth.js');
+const { createSynth, toLayers, pickRecording } = require('../js/synth.js');
 const { INSTRUMENTS } = require('../js/instruments.js');
 const { runNetwork } = require('../js/transcribe.js');
 
@@ -344,8 +344,69 @@ test('a key plays the nearest pitch recorded for how hard it was struck', () => 
   assert.deepEqual(picked(108, 1), recording(66, 127));
 });
 
-test('every instrument on offer is one the sample tool builds', () => {
+test('every recorded instrument on offer is one the sample tool builds', () => {
   const tool = fs.readFileSync(path.join(__dirname, '..', 'tools', 'make_samples.py'), 'utf8');
-  const built = [...tool.matchAll(/Instrument\(\s*"(\w+)"/g)].map((match) => match[1]);
-  assert.deepEqual(built.toSorted(), INSTRUMENTS.map((instrument) => instrument.id).toSorted());
+  const built = [...tool.matchAll(/(?:Instrument|versilian)\(\s*"(\w+)"/g)].map((match) => match[1]);
+  const recorded = INSTRUMENTS.filter((instrument) => !instrument.patch);
+  assert.deepEqual(built.toSorted(), recorded.map((instrument) => instrument.id).toSorted());
+});
+
+// Just enough of Web Audio to see which oscillators and recordings are started and stopped.
+function fakeAudio() {
+  const started = [];
+  const param = () => ({ value: 0, setValueAtTime() {}, linearRampToValueAtTime() {}, setTargetAtTime() {} });
+  const node = () => {
+    const made = { connect: (next) => next, stops: [] };
+    for (const name of ['gain', 'frequency', 'detune', 'Q', 'threshold', 'ratio', 'playbackRate']) made[name] = param();
+    made.start = () => started.push(made);
+    made.stop = (at) => made.stops.push(at);
+    return made;
+  };
+  globalThis.AudioContext = class {
+    currentTime = 0;
+    sampleRate = 100;
+    createGain = node;
+    createOscillator = node;
+    createBiquadFilter = node;
+    createBufferSource = node;
+    createConvolver = node;
+    createDynamicsCompressor = node;
+    createBuffer = (channels, length) => ({ getChannelData: () => new Float32Array(length) });
+    decodeAudioData = async () => ({});
+  };
+  return started;
+}
+
+const recording = { midi: 60, top: 127, gain: 1, tune: 0, data: '' };
+const instrument = (id) => INSTRUMENTS.find((candidate) => candidate.id === id);
+
+test('every synthesizer sounds its oscillators and falls silent after the key is released', async () => {
+  for (const chosen of INSTRUMENTS.filter((candidate) => candidate.patch)) {
+    const started = fakeAudio();
+    const synth = createSynth();
+    await synth.loadInstrument(chosen);
+    synth.noteOn('user:60', 60, 0.7);
+    synth.noteOff('user:60');
+    assert.ok(started.length >= chosen.patch.oscillators.length, chosen.id);
+    assert.ok(started.every((source) => source.stops.length > 0), chosen.id);
+  }
+});
+
+test('only the top keys of a piano ring on after release', async () => {
+  for (const [id, damped] of [['salamander', false], ['vibraphone', true]]) {
+    const started = fakeAudio();
+    const synth = createSynth();
+    await synth.loadInstrument(instrument(id), [recording]);
+    synth.noteOn('user:96', 96, 0.7);
+    synth.noteOff('user:96');
+    assert.equal(started[0].stops.length > 0, damped, id);
+  }
+});
+
+test('a choice made while recordings are still being decoded wins', async () => {
+  fakeAudio();
+  const synth = createSynth();
+  const slow = synth.loadInstrument(instrument('salamander'), [recording]);
+  const quick = synth.loadInstrument(instrument('organ'));
+  assert.deepEqual(await Promise.all([slow, quick]), [false, true]);
 });

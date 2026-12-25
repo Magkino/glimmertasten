@@ -1,4 +1,4 @@
-# Rebuilds samples/*.js (downloads about 450 MB from GitHub):
+# Rebuilds samples/*.js (downloads about 750 MB from GitHub):
 #   docker build -f tools/Dockerfile.samples -t piano-samples tools
 #   docker create --name piano-samples piano-samples
 #   docker cp piano-samples:/out/. samples

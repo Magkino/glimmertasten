@@ -1,6 +1,6 @@
 # Credits
 
-## Piano samples
+## Instrument samples
 
 | In the app       | Recordings                                                                            | Licence                                                      |
 | ---------------- | ------------------------------------------------------------------------------------- | ------------------------------------------------------------ |
@@ -12,6 +12,10 @@
 | Rhodes Mark I    | [jRhodes3d](https://github.com/sfzinstruments/jlearman.jRhodes3d) by Jeff Learman     | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)    |
 | Wurlitzer EP200  | [E-Pianos](https://github.com/sfzinstruments/GregSullivan.E-Pianos) by Greg Sullivan  | [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/)    |
 | Yamaha CP80      | [E-Pianos](https://github.com/sfzinstruments/GregSullivan.E-Pianos) by Greg Sullivan  | [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/)    |
+| Klassische Gitarre | [Spanish Classical Guitar](https://github.com/freepats/spanish-classical-guitar) by FreePats | [CC0](https://creativecommons.org/publicdomain/zero/1.0/) |
+| Konzertharfe, Cembalo, Vibraphon, Marimba, Glockenspiel, Kalimba | [Versilian Community Sample Library](https://github.com/sgossner/VCSL) | [CC0](https://creativecommons.org/publicdomain/zero/1.0/) |
+
+The synthesizer sounds are computed in the browser by `js/synth.js` and use no recordings.
 
 The samples are **not** covered by this repository's MIT license. They are not stored here either:
 `tools/make_samples.py` downloads them from pinned commits when the site is built, and changes them as follows:

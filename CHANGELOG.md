@@ -9,7 +9,8 @@ All notable changes to this project are documented here. The format follows
 ### Added
 
 - Notes from a piano recording (MP3 and other audio), recognised in the browser.
-- A choice of eight sampled pianos, loaded when picked.
+- A choice of instruments, loaded when picked: eight pianos and electric pianos, harp, harpsichord, classical guitar,
+  vibraphone, marimba, glockenspiel, kalimba and ten synthesizer sounds.
 
 ### Changed
 

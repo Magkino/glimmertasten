@@ -4,7 +4,7 @@
 
 **A piano trainer that runs entirely in your browser.**
 
-Falling notes, sampled pianos and real rhythm training, with a MIDI keyboard or just your computer keyboard.
+Falling notes, many instruments and real rhythm training, with a MIDI keyboard or just your computer keyboard.
 
 [**Play it now →**](https://magkino.github.io/glimmertasten/)
 
@@ -24,8 +24,9 @@ The interface is in German.
   weakest bars and a tempo trainer that speeds up after clean runs.
 - **Practice tools:** left, right or both hands, 25–125 % tempo, and bar-accurate A/B loops.
 - **Your own pieces:** drop a `.mid` file or a piano recording (`.mp3` and other audio) onto the window.
-- **Eight sampled pianos:** grands (Yamaha C5 and C3, Steinway), a Kawai upright, honky-tonk, Rhodes, Wurlitzer and
-  CP80, with up to six touch layers, sustain pedal and a light room reverb.
+- **25 instruments:** grands (Yamaha C5 and C3, Steinway), upright and honky-tonk pianos, Rhodes, Wurlitzer and CP80,
+  harp, harpsichord, classical guitar, vibraphone, marimba, glockenspiel, kalimba, and ten synthesizer sounds, with
+  sustain pedal and a light room reverb.
 - **Private:** no accounts, no tracking. Files you load never leave your computer.
 
 ## Playing
@@ -74,8 +75,8 @@ docker cp piano-model:/out/. model
 docker rm piano-model
 ```
 
-The piano samples are generated, not committed. Without them the app falls back to a simple synthesizer.
-To create them (needs Python 3.12+ and ffmpeg, downloads about 450 MB):
+The instrument samples are generated, not committed. Without them only the synthesizer sounds are available.
+To create them (needs Python 3.12+ and ffmpeg, downloads about 750 MB):
 
 ```bash
 python3 tools/make_samples.py   # or see tools/Dockerfile.samples to do it in Docker
@@ -101,8 +102,8 @@ docker build -f tools/Dockerfile.test -t glimmertasten-test .
 | `js/midi-file.js` | Standard MIDI File reader                            |
 | `js/input.js`     | MIDI and computer keyboard                           |
 | `js/transcribe*`  | Notes from a recording                               |
-| `js/synth.js`     | Sample playback, reverb, metronome                   |
-| `js/instruments.js` | The pianos on offer                                |
+| `js/synth.js`     | Sample playback, synthesizer, reverb, metronome      |
+| `js/instruments.js` | The instruments on offer and the synthesizer sounds |
 | `js/render.js`    | Canvas: notes, keyboard and effects                  |
 | `js/songs.js`     | Built-in practice pieces                             |
 | `js/app.js`       | Connects the controls to everything above            |
@@ -113,5 +114,5 @@ See [CONTRIBUTING.md](CONTRIBUTING.md), [CHANGELOG.md](CHANGELOG.md) and [CREDIT
 
 ## License
 
-Code and practice pieces: [MIT](LICENSE). Piano samples: [public domain, CC0 and CC BY](CREDITS.md). Transcription model:
+Code and practice pieces: [MIT](LICENSE). Instrument samples: [public domain, CC0 and CC BY](CREDITS.md). Transcription model:
 [CC BY 4.0](CREDITS.md).
